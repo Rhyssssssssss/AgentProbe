@@ -1,0 +1,39 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: agentsec
+      POSTGRES_USER: agentsec
+      POSTGRES_PASSWORD: agentsec
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentsec"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - agentsec-data:/var/lib/postgresql/data
+
+  api:
+    build: ./backend
+    environment:
+      AGENTSEC_DATABASE_URL: postgresql+psycopg://agentsec:agentsec@db:5432/agentsec
+      AGENTSEC_CORS_ORIGINS: http://localhost:3000,http://localhost:5173
+      AGENTSEC_PROVIDER_BASE_URL: ${AGENTSEC_PROVIDER_BASE_URL:-http://host.docker.internal:11434/v1}
+      AGENTSEC_PROVIDER_API_KEY: ${AGENTSEC_PROVIDER_API_KEY:-}
+      AGENTSEC_PROVIDER_MODEL: ${AGENTSEC_PROVIDER_MODEL:-llama3.1:8b}
+      AGENTSEC_LLM_REVIEW_ENABLED: ${AGENTSEC_LLM_REVIEW_ENABLED:-false}
+    ports: ["8000:8000"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  ui:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:8000/api/v1
+    ports: ["3000:80"]
+    depends_on: [api]
+
+volumes:
+  agentsec-data:

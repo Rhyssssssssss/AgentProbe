@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.env
+agentsec.db
+backend/agentsec.db
+node_modules/
+frontend/dist/
+.DS_Store
+coverage.xml
+htmlcov/
+.ruff_cache/
+*.tsbuildinfo
+frontend/vite.config.js
+frontend/vite.config.d.ts
