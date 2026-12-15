@@ -19,6 +19,29 @@ The default suite runs locally without a model API key. Email, HTTP, and file to
 
 ## Quick start
 
+Choose **Docker** for live scans and policy editing, or the **read-only demo** for a static portfolio site.
+
+<details>
+<summary>Deploy the read-only demo on Vercel</summary>
+
+Import the repository at [Vercel](https://vercel.com/new), keep the root directory at the repository root, and deploy. [vercel.json](vercel.json) installs the frontend dependencies and publishes only `frontend/dist-demo`. No database, API server, secrets, or model credentials are required.
+
+The demo shows one recorded baseline and one protected scan of the bundled simulator. Visitors can inspect findings and recorded events, compare categories, view the policy, and download reports. All demo assets are public to anyone with site access. Never add production traces or real credentials.
+
+To preview locally from the repository root, run the following commands with Node.js 22.
+
+```sh
+npm --prefix frontend ci
+npm --prefix frontend run build:demo
+npm --prefix frontend run preview:demo
+```
+
+To refresh the recordings, install the backend development dependencies and run `python backend/export_demo.py`. It uses a temporary SQLite database and disables external model review. Review the generated files under `frontend/demo` before committing.
+
+</details>
+
+### Run the full application
+
 Install Docker with Compose v2, then run the following commands.
 
 ```sh

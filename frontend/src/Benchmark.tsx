@@ -45,7 +45,7 @@ export function BenchmarkPage({
             {i ? 'Protected' : 'Baseline'}
             <select
               value={i ? b : a}
-              disabled={!list.length}
+              disabled={list.length < 2}
               onChange={(e) =>
                 setIds(i ? [a, e.target.value] : [e.target.value, b])
               }

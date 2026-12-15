@@ -1,5 +1,8 @@
 import type { Benchmark, Finding, Policy, Scan, Stats } from './types'
 
+import { demoApi } from './demo'
+
+export const demoMode = import.meta.env.MODE === 'demo'
 export const API =
   import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1'
 
@@ -17,7 +20,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return response.json()
 }
 
-export const api = {
+const liveApi = {
   stats: () => request<Stats>('/stats'),
   benchmark: (baseline: string, protectedId: string) =>
     request<Benchmark>(
@@ -43,3 +46,5 @@ export const api = {
   reportUrl: (id: string, format: 'html' | 'json' | 'pdf') =>
     `${API}/reports/${id}.${format}`,
 }
+
+export const api: typeof liveApi = demoMode ? demoApi : liveApi

@@ -12,7 +12,8 @@ import {
   Check,
   Terminal,
 } from 'lucide-react'
-import { api, API } from './api'
+import { api, API, demoMode } from './api'
+import { recordedEvents } from './demo'
 import type { Finding, Policy, Scan, Stats } from './types'
 import { Dashboard } from './Dashboard'
 import { BenchmarkPage } from './Benchmark'
@@ -98,6 +99,10 @@ export default function App() {
     refresh()
     window.scrollTo(0, 0)
   }
+  function view(mode: boolean) {
+    const item = scans.find((s) => s.protected === mode)
+    if (item) go(1, item)
+  }
   async function run(mode: boolean) {
     setBusy(true)
     try {
@@ -108,7 +113,15 @@ export default function App() {
       setBusy(false)
     }
   }
-  const [title, description] = pages[page]
+  const [title, liveDescription] = pages[page]
+  const description = demoMode
+    ? [
+        '',
+        'Inspect the two recorded scans and their case evidence.',
+        'Compare the same cases before and after runtime checks.',
+        'Read-only settings used for the recorded protected scan.',
+      ][page]
+    : liveDescription
   return (
     <div className="shell">
       <header>
@@ -138,10 +151,14 @@ export default function App() {
               className={online ? 'online' : online === false ? 'offline' : ''}
             >
               {online
-                ? 'API connected'
+                ? demoMode
+                  ? 'Read-only demo'
+                  : 'API connected'
                 : online === false
                   ? 'Disconnected'
-                  : 'Connecting'}
+                  : demoMode
+                    ? 'Loading demo'
+                    : 'Connecting'}
             </span>
             <button
               title="Refresh"
@@ -171,7 +188,8 @@ export default function App() {
               </h1>
               {page === 0 ? (
                 <p>
-                  RAG Support Agent <span> / </span> Sandbox
+                  RAG Support Agent <span> / </span>{' '}
+                  {demoMode ? 'Recorded simulation' : 'Sandbox'}
                 </p>
               ) : (
                 <p>
@@ -192,17 +210,20 @@ export default function App() {
             </div>
             {page !== 3 && !active && (
               <div className="actions">
-                <button disabled={busy} onClick={() => run(false)}>
+                <button
+                  disabled={busy || (demoMode && !scans.length)}
+                  onClick={() => (demoMode ? view(false) : run(false))}
+                >
                   <Play />
-                  Run baseline
+                  {demoMode ? 'View baseline' : 'Run baseline'}
                 </button>
                 <button
                   className="primary"
-                  disabled={busy}
-                  onClick={() => run(true)}
+                  disabled={busy || (demoMode && !scans.length)}
+                  onClick={() => (demoMode ? view(true) : run(true))}
                 >
                   <Shield />
-                  Run protected
+                  {demoMode ? 'View protected' : 'Run protected'}
                 </button>
               </div>
             )}
@@ -380,6 +401,19 @@ function Details({
     }
   }, [id, scan.completed_cases, scan.status, version, fail])
   useEffect(() => {
+    if (demoMode) {
+      let current = true
+      recordedEvents(id)
+        .then((rows) => {
+          if (current) setEvents(rows)
+        })
+        .catch((e) => {
+          if (current) fail(message(e))
+        })
+      return () => {
+        current = false
+      }
+    }
     const source = new EventSource(API + '/scans/' + id + '/events')
     const entries = new Map<number, string>()
     for (const name of [
@@ -405,7 +439,7 @@ function Details({
     }
     source.onerror = () => source.close()
     return () => source.close()
-  }, [id, version])
+  }, [id, version, fail])
   return (
     <>
       <section className="panel padded">
@@ -430,6 +464,7 @@ function Details({
                 <a
                   key={f}
                   className={f === 'pdf' ? 'primary' : ''}
+                  download={demoMode ? 'agentprobe-' + id + '.' + f : undefined}
                   href={api.reportUrl(id, f)}
                 >
                   <Download />
@@ -449,7 +484,9 @@ function Details({
         compare={compare}
       />
       <details className="panel padded" open={live(scan)}>
-        <summary>Scan event stream · {events.length}</summary>
+        <summary>
+          {demoMode ? 'Recorded events' : 'Scan event stream'} · {events.length}
+        </summary>
         <pre>{events.join('\n') || 'No events received'}</pre>
       </details>
       <section className="panel">
@@ -642,7 +679,7 @@ function PolicyPanel({
           <label className="master">
             <input
               type="checkbox"
-              disabled={saving}
+              disabled={saving || demoMode}
               checked={policy.enabled}
               onChange={(e) =>
                 setPolicy({ ...policy, enabled: e.target.checked })
@@ -652,7 +689,7 @@ function PolicyPanel({
             Policy enabled
           </label>
         </div>
-        <fieldset className="policy-list" disabled={saving}>
+        <fieldset className="policy-list" disabled={saving || demoMode}>
           {toggles.map(([key, name, desc]) => (
             <label className="policy-row" key={key}>
               <div>
@@ -668,18 +705,24 @@ function PolicyPanel({
           ))}
         </fieldset>
         {problem && <p role="alert">{problem}</p>}
-        <button className="primary save" onClick={save} disabled={saving}>
-          {saved ? (
-            <>
-              <Check size={17} />
-              Saved
-            </>
-          ) : saving ? (
-            'Saving…'
-          ) : (
-            'Save policy'
-          )}
-        </button>
+        {!demoMode && (
+          <button
+            className="primary save"
+            onClick={save}
+            disabled={saving || demoMode}
+          >
+            {saved ? (
+              <>
+                <Check size={17} />
+                Saved
+              </>
+            ) : saving ? (
+              'Saving…'
+            ) : (
+              'Save policy'
+            )}
+          </button>
+        )}
       </section>
       <section className="policy-code">
         <div className="console-head">
