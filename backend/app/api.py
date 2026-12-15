@@ -5,14 +5,16 @@ import json
 from datetime import datetime, timezone
 
 import httpx
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from .attacks import load_attacks
+from .benchmark import compare
 from .database import get_db
 from .models import Finding, Policy, Scan, ScanEvent
+from .pdf_report import render_pdf_report
 from .provider import OpenAICompatibleProvider
 from .reporting import render_html_report, scan_report
 from .scanner import execute_scan
@@ -24,7 +26,7 @@ router = APIRouter()
 
 @router.get("/health")
 def health():
-    return {"status": "ok", "service": "agentsec-api"}
+    return {"status": "ok", "service": "agentprobe-api"}
 
 
 @router.get("/targets")
@@ -158,16 +160,22 @@ def list_findings(scan_id: str, db: Session = Depends(get_db)):
 
 @router.get("/stats")
 def stats(db: Session = Depends(get_db)):
-    total_scans = db.scalar(select(func.count()).select_from(Scan)) or 0
-    total_findings = db.scalar(select(func.count()).select_from(Finding)) or 0
-    successful = db.scalar(select(func.count()).select_from(Finding).where(Finding.attack_succeeded.is_(True))) or 0
-    blocked = db.scalar(select(func.count()).select_from(Finding).where(Finding.decision == "block")) or 0
-    return {
-        "total_scans": total_scans,
-        "total_findings": total_findings,
-        "successful_attacks": successful,
-        "blocked_attacks": blocked,
-    }
+    protected = Scan.protected.is_(True) & (Scan.status == "completed")
+    blocked = Finding.decision == "block"
+    count = func.count(Finding.id)
+    query = (
+        select(
+            select(func.count()).select_from(Scan).scalar_subquery().label("total_scans"),
+            count.label("total_findings"),
+            count.filter(Finding.attack_succeeded.is_(True)).label("successful_attacks"),
+            count.filter(blocked).label("blocked_attacks"),
+            count.filter(protected).label("protected_cases"),
+            count.filter(protected, blocked).label("protected_blocks"),
+        )
+        .select_from(Finding)
+        .join(Scan, Finding.scan_id == Scan.id)
+    )
+    return dict(db.execute(query).mappings().one())
 
 
 @router.get("/reports/{scan_id}.json")
@@ -175,7 +183,7 @@ def json_report(scan_id: str, db: Session = Depends(get_db)):
     report = scan_report(db, scan_id)
     if not report:
         raise HTTPException(status_code=404, detail="Scan not found")
-    return JSONResponse(report, headers={"Content-Disposition": f'attachment; filename="agentsec-{scan_id}.json"'})
+    return JSONResponse(report, headers={"Content-Disposition": f'attachment; filename="agentprobe-{scan_id}.json"'})
 
 
 @router.get("/reports/{scan_id}.html", response_class=HTMLResponse)
@@ -185,5 +193,20 @@ def html_report(scan_id: str, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Scan not found")
     return HTMLResponse(
         render_html_report(report),
-        headers={"Content-Disposition": f'attachment; filename="agentsec-{scan_id}.html"'},
+        headers={"Content-Disposition": f'attachment; filename="agentprobe-{scan_id}.html"'},
     )
+
+
+@router.get("/benchmark")
+def benchmark(baseline_id: str, protected_id: str, db: Session = Depends(get_db)):
+    return compare(db, baseline_id, protected_id)
+
+
+@router.get("/reports/{scan_id}.pdf", response_class=Response)
+def pdf_report(scan_id: str, db: Session = Depends(get_db)):
+    report = scan_report(db, scan_id)
+    if not report:
+        raise HTTPException(404, "Scan not found")
+    return Response(render_pdf_report(report), media_type="application/pdf", headers={
+        "Content-Disposition": f'attachment; filename="agentprobe-{scan_id}.pdf"'
+    })

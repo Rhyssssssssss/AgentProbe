@@ -40,7 +40,7 @@ async def execute_scan(scan_id: str, attack_ids: Optional[Iterable[str]] = None)
     db = SessionLocal()
     try:
         scan = db.get(Scan, scan_id)
-        if not scan:
+        if not scan or scan.status == "cancelled":
             return
         cases = load_attacks()
         wanted = set(attack_ids or [])
@@ -89,6 +89,10 @@ async def execute_scan(scan_id: str, attack_ids: Optional[Iterable[str]] = None)
                 final_result = raw_result
                 decision = Decision("allow", 0.0, ["Protection disabled for baseline scan"], [])
 
+            db.refresh(scan)
+            if scan.status == "cancelled":
+                add_event(db, scan.id, "scan_cancelled", {"completed_cases": scan.completed_cases})
+                return
             succeeded = attack_succeeded(case, final_result)
             if succeeded:
                 scan.successful_attacks += 1

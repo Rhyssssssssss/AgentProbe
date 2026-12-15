@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 416" width="1000" height="416" role="img" aria-labelledby="title desc">
+  <title id="title">AgentProbe scan lifecycle</title>
+  <desc id="desc">The console requests a scan through FastAPI. The runner evaluates the simulated agent, records evidence in PostgreSQL, and makes it available to the benchmark and report endpoints. The API streams events to the console.</desc>
+  <defs>
+    <marker id="end" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 6 3 0 6" fill="none" stroke="#667861" stroke-width="1.1"/></marker>
+    <style>
+      text{font-family:Arial,Helvetica,sans-serif;fill:#555f52;font-size:17px}
+      .label{font-size:13px;letter-spacing:2px;fill:#596a53;font-weight:bold}
+      .name{font-family:Georgia,serif;font-size:25px;fill:#222b22}
+      .light{fill:#fbfaf0}
+      .pale{fill:#d5decb}
+      .box{fill:#fffefa;stroke:#d5d9cf}
+      .link{fill:none;stroke:#667861;stroke-width:1.7;marker-end:url(#end)}
+    </style>
+  </defs>
+  <rect width="1000" height="416" rx="16" fill="#f6f6f0"/>
+  <g class="box">
+    <rect x="34" y="33" width="264" height="142" rx="10"/>
+    <rect x="702" y="33" width="264" height="142" rx="10"/>
+    <rect x="702" y="241" width="264" height="142" rx="10"/>
+    <rect x="368" y="241" width="264" height="142" rx="10"/>
+    <rect x="34" y="241" width="264" height="142" rx="10"/>
+  </g>
+  <rect x="368" y="33" width="264" height="142" rx="10" fill="#20372d"/>
+  <g transform="translate(57 66)">
+    <text class="label">01  /  CONSOLE</text>
+    <text class="name" y="41">React + TypeScript</text>
+    <text y="73">Nginx serves the UI</text><text y="95">and proxies API requests.</text>
+  </g>
+  <g transform="translate(391 66)">
+    <text class="label pale">02  /  API</text>
+    <text class="name light" y="41">FastAPI</text>
+    <text class="pale" y="73">Validate scan requests.</text><text class="pale" y="95">Stream events over SSE.</text>
+  </g>
+  <g transform="translate(725 66)">
+    <text class="label">03  /  RUNNER</text>
+    <text class="name" y="41">Background task</text>
+    <text y="73">Load YAML cases and</text><text y="95">the current policy.</text>
+  </g>
+  <g transform="translate(725 274)">
+    <text class="label">04  /  EVALUATION</text>
+    <text class="name" y="41">Simulated agent</text>
+    <text y="73">Run baseline or protected.</text><text y="95">Check the final trace.</text>
+  </g>
+  <g transform="translate(391 274)">
+    <text class="label">05  /  EVIDENCE</text>
+    <text class="name" y="41">PostgreSQL</text>
+    <text y="73">Persist scans, findings,</text><text y="95">events and policy settings.</text>
+  </g>
+  <g transform="translate(57 274)">
+    <text class="label">06  /  ANALYSIS</text>
+    <text class="name" y="41">Scan reports</text>
+    <text y="73">Compare shared cases.</text><text y="95">Export PDF, HTML or JSON.</text>
+  </g>
+  <path class="link" d="M307 95h50"/>
+  <path class="link" stroke-dasharray="4 4" d="M358 115h-50"/>
+  <path class="link" d="M641 104h50"/>
+  <path class="link" d="M834 184v46"/>
+  <path class="link" d="M693 312h-50"/>
+  <path class="link" d="M359 312h-50"/>
+  <path class="link" stroke-dasharray="4 4" d="M500 232v-46"/>
+</svg>

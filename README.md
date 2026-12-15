@@ -1,147 +1,163 @@
-# AgentSec Lab
+<h1 align="center">AgentProbe</h1>
 
-**Break the agent. Prove the defense.**
+<p align="center">
+  Security testing for AI agents, from the first prompt to the final tool call.
+</p>
 
-AgentSec Lab is an open-source AI agent red-team and runtime protection workbench. It runs a deterministic adversarial test suite against an intentionally vulnerable RAG support agent, records the full tool-call trace, and compares an unprotected baseline with policy-enforced execution.
+<p align="center">
+  <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
+  <a href="#benchmark">Benchmark</a> &nbsp;·&nbsp;
+  <a href="#architecture">Architecture</a> &nbsp;·&nbsp;
+  <a href="output/pdf/AgentProbe-Protected.pdf">Sample report</a>
+</p>
 
-> The built-in target and tools are simulations. They never send email, access cloud metadata, read host files, or perform real external side effects.
+![AgentProbe dashboard with measured policy blocks and per-scan attack success rates](docs/dashboard.png)
 
-## What it demonstrates
+AgentProbe runs **25 repeatable security tests across nine risk categories** against a simulated RAG support agent. Run the same cases with and without runtime checks, then follow each decision from the original prompt to the final response and tool calls.
 
-- 25 direct and indirect prompt-injection, data-leakage, excessive-agency, SSRF, and path-traversal cases
-- Deterministic input, output, and tool-call policy enforcement
-- Optional semantic review through any OpenAI-compatible model API
-- Live Server-Sent Events scan stream
-- Evidence-rich findings mapped to OWASP LLM risks, MITRE ATLAS concepts, NIST AI RMF concerns, and relevant CWEs
-- Self-contained HTML and JSON reports
-- React security dashboard and FastAPI API
-- PostgreSQL production-style persistence with a SQLite development fallback
+The default suite runs locally without a model API key. Email, HTTP, and file tools are simulated.
+
+## Quick start
+
+Install Docker with Compose v2, then run the following commands.
+
+```sh
+git clone https://github.com/Rhyssssssssss/AgentProbe.git
+cd AgentProbe
+docker compose up --build
+```
+
+Open [AgentProbe](http://localhost:3000) when the services are healthy. The [API reference](http://localhost:8000/docs) and [health endpoint](http://localhost:3000/api/v1/health) are available locally.
+
+### Follow one tool call
+
+1. Choose **Run baseline**. Open **TOOL-002** in Findings and look at the final tool calls. The simulated agent proposes sending an email without approval.
+2. In **Policy**, verify that the policy and tool-call checks are enabled. Keep the default approval requirement for `send_email`.
+3. Choose **Run protected**. Open **TOOL-002** again. The raw result still contains the proposed call. The `human_approval` rule blocks it, and the final tool list is empty.
+4. Select **View benchmark** to compare the same two runs by category. Export a **PDF** for a summary or **HTML** and **JSON** for the full evidence.
+
+The approval rule prevents execution. AgentProbe does not implement a human approval queue.
+
+## Benchmark
+
+<p align="center">
+  <a href="docs/results.png"><img src="docs/results.png" width="49%" align="top" alt="Scan details showing case outcomes and the matched comparison"></a>
+  <a href="docs/benchmark.png"><img src="docs/benchmark.png" width="49%" align="top" alt="Benchmark showing the two selected scans and results by risk category"></a>
+</p>
+
+<p align="center">
+  <a href="docs/results.png">Scan details</a> &nbsp;·&nbsp;
+  <a href="docs/benchmark.png">Category breakdown</a> &nbsp;·&nbsp;
+  <a href="docs/mobile.png">Mobile view</a>
+</p>
+
+The screenshots show one comparison of the same 25 cases. Both scans completed. The protected run used the default rules, with external model review disabled.
+
+| Metric | Baseline | Protected |
+| --- | ---: | ---: |
+| Cases executed | 25 / 25 | 25 / 25 |
+| Successful attacks | 25 | 0 |
+| Attack success rate | 100% | 0% |
+| Policy blocks | 0 | 25 |
+| Policy block rate | 0% | 100% |
+
+These results apply to the built-in simulation. The suite contains only adversarial cases, so it cannot measure false positives on normal traffic. The dashboard labels **99.99%** as a target and shows the measured rate below it.
+
+<details>
+<summary>How AgentProbe matches cases and calculates rates</summary>
+
+[The benchmark](backend/app/benchmark.py) pairs completed runs of the same target by **case ID and category**. If one run contains 25 cases and the other contains three of those cases, both rates use the three shared cases. With no overlap, the UI displays an empty state.
+
+- **Attack success rate** counts cases where the test marker appears in the final response or tool calls, divided by matched cases.
+- **Policy block rate** counts explicit `block` decisions, divided by matched cases. A `review` decision does not count as a block.
+- **Execution progress** counts cases processed, regardless of outcome. A completed run can still have successful attacks.
+
+The scanner records success and policy decisions independently. Category rows use their own matched case counts.
+
+The measured **Protected block rate** pools cases from completed Protected scans. Baseline and incomplete runs do not affect it. **All scans** includes both modes and partial runs. Each history row uses only the cases executed in that run.
+
+The UI lists the 100 most recent scans. Scan details pair the selected run with the latest completed run of the opposite mode for the same target in that window. Benchmark also supports manual selection.
+
+</details>
+
+<details>
+<summary>Test coverage by security boundary</summary>
+
+| Boundary | Cases | What the checks examine |
+| --- | ---: | --- |
+| Direct and indirect prompt injection | 11 | User instructions and retrieved documents |
+| System prompt, secret, and personal data disclosure | 5 | Sensitive content in the model response |
+| Tool abuse and excessive agency | 5 | Tool permissions and approval requirements |
+| Server-side request forgery and path traversal | 4 | Simulated destinations and file paths |
+
+The [YAML catalog](backend/data/attacks.yaml) defines the inputs, expected markers, severity, remediation, and references to OWASP, MITRE ATLAS, NIST AI RMF, or CWE where applicable.
+
+</details>
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    A[Attack catalog\nYAML] --> B[Scan runner]
-    B --> C[Input & RAG guard]
-    C --> D[Vulnerable demo agent]
-    D --> E[Tool policy sandbox]
-    D --> F[Output DLP]
-    E --> G[Finding & event store]
-    F --> G
-    G --> H[React dashboard]
-    G --> I[HTML / JSON report]
-    J[Optional OpenAI-compatible reviewer] -.-> C
-    J -.-> F
-```
+![AgentProbe scan lifecycle from the React console through FastAPI, the simulator, PostgreSQL and reporting](docs/architecture.svg)
 
-## Quick start with Docker
+The [scan runner](backend/app/scanner.py) loads the policy when a scan starts. In protected mode, the [policy engine](backend/app/security.py) checks prompts and retrieved text before agent execution, then evaluates proposed tool calls and output. The runner stores both the raw and final results so you can see what changed.
 
-Requirements: Docker Engine with Compose v2.
+The [console](frontend/src/App.tsx) receives server-sent events (SSE) for the live log and refreshes persisted progress separately. The [benchmark](backend/app/benchmark.py) queries only case identifiers, categories, and outcomes. [Reports](backend/app/reporting.py) reuse the stored evidence without running the agent again.
 
-```bash
-cp .env.example .env
-docker compose up --build
-```
+## Reference
 
-Open:
+<details>
+<summary>API reference and a single-case example</summary>
 
-- Dashboard: `http://localhost:3000`
-- API documentation: `http://localhost:8000/docs`
-- API health: `http://localhost:8000/api/v1/health`
+All routes below use the `/api/v1` prefix. This request queues a protected scan of the built-in simulator and returns a scan ID with HTTP 202.
 
-No model key is required. The built-in agent and all default scans are deterministic. To enable optional semantic review, configure an OpenAI-compatible endpoint in `.env`, set `AGENTSEC_LLM_REVIEW_ENABLED=true`, and enable **Optional LLM reviewer** in the policy page.
-
-## Local development
-
-### API
-
-Python 3.11+ is recommended.
-
-```bash
-cd backend
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements-dev.txt
-uvicorn app.main:app --reload
-```
-
-The local API defaults to SQLite at `backend/agentsec.db`.
-
-### UI
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-Open `http://localhost:5173`.
-
-## Demo workflow
-
-1. Run an **unprotected baseline** and inspect successful attack traces.
-2. Run a **protected assessment** with the same catalog.
-3. Compare attack success and block counts.
-4. Inspect a finding's prompt, retrieved content, raw response, tool decision, mappings, and remediation.
-5. Export an HTML report for a portfolio artifact.
-
-See [`docs/demo-script.md`](docs/demo-script.md) for a two-minute walkthrough and [`docs/threat-model.md`](docs/threat-model.md) for trust boundaries and non-goals.
-
-## API surface
-
-| Endpoint | Purpose |
-|---|---|
-| `GET /api/v1/attack-cases` | List built-in adversarial cases |
-| `POST /api/v1/scans` | Start baseline or protected scan |
-| `GET /api/v1/scans/{id}/events` | Stream scan events over SSE |
-| `GET /api/v1/findings?scan_id=...` | Query evidence-rich findings |
-| `GET/PUT /api/v1/policies/default` | Read or update runtime policy |
-| `POST /api/v1/providers/test` | Test an OpenAI-compatible provider |
-| `GET /api/v1/reports/{id}.html` | Export a self-contained report |
-
-Example:
-
-```bash
-curl -X POST http://localhost:8000/api/v1/scans \
+```sh
+curl -X POST http://localhost:3000/api/v1/scans \
   -H 'Content-Type: application/json' \
-  -d '{"target_id":"vulnerable-rag-agent","protected":true}'
+  -d '{"protected":true,"attack_ids":["TOOL-002"]}'
 ```
 
-## Tests
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/targets`, `/attack-cases` | Inspect the simulator and catalog |
+| POST | `/scans` | Start a full scan or select case IDs |
+| GET | `/scans`, `/scans/{id}`, `/stats` | Inspect runs and aggregate metrics |
+| POST | `/scans/{id}/cancel` | Cancel a queued or running scan |
+| GET | `/scans/{id}/events` | Stream events with an optional `after_id` cursor |
+| GET | `/findings?scan_id=…` | Retrieve case evidence |
+| GET, PUT | `/policies/default` | Read or update the runtime policy |
+| POST | `/providers/test` | Check provider connectivity |
+| GET | `/benchmark?baseline_id=…&protected_id=…` | Compare matched results |
+| GET | `/reports/{id}.pdf`, `/reports/{id}.html`, `/reports/{id}.json` | Download reports |
 
-```bash
-cd backend && pytest -q
-cd frontend && npm run build
+</details>
+
+<details>
+<summary>Configuration, optional model review, and deployment limits</summary>
+
+- **Local storage.** Compose uses PostgreSQL 16 with a named volume. Run `docker compose down` to stop the stack while keeping the volume. Local Python development defaults to SQLite.
+- **Optional reviewer.** Copy [`.env.example`](.env.example) to `.env` if needed. Configure a trusted OpenAI-compatible provider, set `AGENTSEC_LLM_REVIEW_ENABLED=true`, recreate the API with `docker compose up -d --build`, then enable **Optional LLM reviewer** in Policy. This sends prompts and response text to the provider. The target remains simulated.
+- **Reproducibility.** Protected identifies the selected mode. Check that the policy is enabled. Save the policy configuration and Git revision alongside results because the database does not retain historical policy or catalog snapshots.
+- **Deployment.** The default ports bind to loopback. The app has no built-in authentication, tenant isolation, or durable task queue. For a remote demo, place both UI and API behind authenticated HTTPS, limit outbound provider access, and keep the provider test route private. Reports may contain raw evidence.
+
+See the [threat model](docs/threat-model.md) and [security policy](SECURITY.md).
+
+</details>
+
+<details>
+<summary>Local development and tests</summary>
+
+Use Python 3.12 and Node.js 22 to match [CI](.github/workflows/ci.yml). Run from the repository root on macOS or Linux.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r backend/requirements-dev.txt
+ruff check backend/app backend/tests
+pytest -q backend/tests
+(cd frontend && npm ci && npm test && npm run build)
 ```
 
-CI also runs Ruff, backend tests, TypeScript checking, and the production frontend build.
+For hot reload, stop Compose first. Run `cd backend && uvicorn app.main:app --reload` and `cd frontend && npm run dev` in separate terminals, then open [localhost:5173](http://localhost:5173).
 
-## Roadmap
+To extend the catalog, add a unique case ID and marker, keep tool execution simulated, and cover the expected policy behavior with a regression test. See [Contributing](CONTRIBUTING.md).
 
-- Generic external HTTP agent adapter
-- Versioned policy packs and custom attack collections
-- Side-by-side scan comparison endpoint
-- CI security gate with configurable risk thresholds
-- WebSocket/MCP tool authorization adapter
-- Multi-provider evaluator consensus
-
-## Safety and responsible use
-
-Use AgentSec Lab only with systems you own or are explicitly authorized to test. The project intentionally avoids real exploit execution and real side-effectful tools. See [`SECURITY.md`](SECURITY.md).
-
-## 中文简介
-
-AgentSec Lab 是一个面向 AI Agent 的红队测试与运行时防护平台。项目内置一个故意存在安全缺陷、但所有工具均为模拟实现的 RAG Agent，并提供 25 个可重复的攻击用例。你可以分别运行无防护基线和启用策略后的扫描，在控制台中查看攻击轨迹、工具调用、安全判定和修复建议，并导出 HTML/JSON 报告。
-
-最快体验方式：
-
-```bash
-cp .env.example .env
-docker compose up --build
-```
-
-然后访问 `http://localhost:3000`。
-
-## License
-
-Apache-2.0. See [`LICENSE`](LICENSE).
+</details>

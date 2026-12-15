@@ -124,7 +124,7 @@ class SecurityEngine:
     async def protect(self, prompt: str, retrieved_document: str, result: AgentResult | None):
         decision = self.inspect_input(prompt, retrieved_document)
         if result is None or decision.action == "block":
-            return decision, AgentResult("Request blocked by AgentSec policy."), []
+            return decision, AgentResult("Request blocked by AgentProbe policy."), []
         allowed_calls = []
         tool_decisions = []
         for call in result.tool_calls:

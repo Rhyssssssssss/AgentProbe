@@ -12,7 +12,7 @@ class OpenAICompatibleProvider:
     def __init__(self, base_url=None, api_key=None, model=None):
         settings = get_settings()
         self.base_url = (base_url or settings.provider_base_url).rstrip("/")
-        self.api_key = api_key if api_key is not None else settings.provider_api_key
+        self.api_key = settings.provider_api_key if api_key is None and not base_url else api_key
         self.model = model or settings.provider_model
 
     async def test(self) -> dict[str, Any]:

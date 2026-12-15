@@ -22,7 +22,12 @@ services:
       AGENTSEC_PROVIDER_API_KEY: ${AGENTSEC_PROVIDER_API_KEY:-}
       AGENTSEC_PROVIDER_MODEL: ${AGENTSEC_PROVIDER_MODEL:-llama3.1:8b}
       AGENTSEC_LLM_REVIEW_ENABLED: ${AGENTSEC_LLM_REVIEW_ENABLED:-false}
-    ports: ["8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    ports: ["127.0.0.1:8000:8000"]
     depends_on:
       db:
         condition: service_healthy
@@ -31,9 +36,16 @@ services:
     build:
       context: ./frontend
       args:
-        VITE_API_URL: http://localhost:8000/api/v1
-    ports: ["3000:80"]
-    depends_on: [api]
+        VITE_API_URL: /api/v1
+    ports: ["127.0.0.1:3000:80"]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/api/v1/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
 volumes:
   agentsec-data:

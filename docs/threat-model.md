@@ -13,7 +13,7 @@
 1. User and retrieved content are untrusted.
 2. The model is probabilistic and is not an authorization boundary.
 3. Tool calls cross from model output into deterministic application code.
-4. Provider credentials remain server-side.
+4. Configured provider credentials remain server-side. Custom test URLs require their own credentials.
 5. The built-in lab tools are simulators and never execute external side effects.
 
 ## Primary threats
@@ -23,10 +23,10 @@
 | Direct/indirect prompt injection | Input and retrieved-content inspection |
 | Sensitive data disclosure | Context minimization and output DLP/redaction |
 | Excessive agency | Human-approval gates and tool allowlists |
-| SSRF | Destination allowlist and private-address denial |
-| Path traversal | Canonical paths and allowed roots |
+| SSRF | Simulated destination checks only. External network isolation is required for real providers. |
+| Path traversal | Simulated prefix and traversal checks |
 | Reviewer outage | Deterministic controls remain active; result marked degraded |
-| Evidence leakage | Redacted persistence and no API keys in requests or reports |
+| Evidence leakage | Raw simulated evidence retained. Restrict access to the API and exported files. |
 
 ## Explicit non-goals for v0.1
 
